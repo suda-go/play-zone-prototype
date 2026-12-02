@@ -13,7 +13,7 @@
   UI.esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   UI.fmt = (n) => {
     n = Math.round(n);
-    if (Math.abs(n) >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + '万';
+    if (Math.abs(n) >= 10000) { const k = Math.floor(Math.abs(n) / 100) / 10; return (n < 0 ? '-' : '') + k.toFixed(1).replace(/\.0$/, '') + 'k'; } // ≥1万：k，1 位小数向下取整
     return n.toLocaleString('zh-CN');
   };
   /** 完整数字（千分位，不用“万”），钱包页对账用 */
@@ -290,7 +290,7 @@
 
   const real = (k) => Store.s[k] || 0;
   UI.val = (k) => (k in shown ? shown[k] : real(k));
-  // opt.full：显示完整数字（例如钱包页的 12,580），默认和首页一样用“万”
+  // opt.full：显示完整数字（例如钱包页的 12,580），默认和首页一样用 k
   const fmtOf = (e) => (e.dataset.fmt === 'full' ? UI.fmtFull : UI.fmt);
   UI.bind = (k, cls = '', opt = {}) => `<b class="num ${cls}" data-bind="${k}" data-fly="${k}"${opt.full ? ' data-fmt="full"' : ''}>${(opt.full ? UI.fmtFull : UI.fmt)(UI.val(k))}</b>`;
   // 奖励写入 Store 前先冻结当前显示值，否则首次奖励会把旧余额误判为已同步。

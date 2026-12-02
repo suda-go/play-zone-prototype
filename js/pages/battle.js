@@ -99,7 +99,7 @@ window.C4 = (() => {
 
   const IMG = D.IMG;
   // V7 本地对战：同一台手机上的第二位玩家（红方）
-  D.people.local2 = { id: 'local2', name: '好友', lv: 1, avatar: `${IMG}avatars/p2.svg`, local: true, online: true, frame: null, bg: 'aurora', status: '' };
+  D.people.local2 = { id: 'local2', name: '玩家 2', lv: 1, avatar: `${IMG}avatars/p2.svg`, local: true, online: true, frame: null, bg: 'aurora', status: '' };
   D.people.bot = { id: 'bot', name: '诺娃', lv: 5, avatar: `${IMG}brand/blob-face.png`, ai: true, online: true, frame: null, bg: 'aurora', fav: ['c4'], status: 'AI' };
 
   /** B4 玩法引导：15 秒图解，3 步各 5 秒，可跳过。onOpen 拿到浮层（对局里打开时，对局结束会把它关掉） */
@@ -415,13 +415,13 @@ window.C4 = (() => {
 
   // V5：真人对手的头像可以点，看资料、直接加好友；还不是好友时头像右下角有个“+”
   const canAdd = (uid) => !Store.isFriend(uid) && !Store.s.sent.includes(uid);
-  const player = (uid, who) => {
+  const player = (uid, who, local) => {
     const p = UI.person(uid);
     const tap = who === 2 && !p.ai && !p.local;
     const tag = tap ? 'button' : 'span';
     return `<div class="gm-pl p${who}">
       <${tag} class="gm-av${tap ? ' is-tap' : ''}"${tap ? ' data-act="opp" aria-label="查看对手资料"' : ''}><svg class="gm-ring" viewBox="0 0 70 70"><circle cx="35" cy="35" r="32"/></svg>${UI.av(uid, 54)}<span class="gm-pop"></span></${tag}>
-      <b>${uid === 'me' ? '你' : UI.esc(p.name)}${p.ai ? ' <i class="ai-tag">AI</i>' : ''}</b>
+      <b>${uid === 'me' ? (local ? '玩家 1' : '你') : UI.esc(p.name)}${p.ai ? ' <i class="ai-tag">AI</i>' : ''}</b>
       <span class="gm-chip"><i class="disc p${who}"></i>${who === 1 ? '蓝方' : '红方'}</span>
     </div>`;
   };
@@ -451,7 +451,7 @@ window.C4 = (() => {
     el.classList.toggle('is-oppturn', who === 2);
     el.querySelectorAll('.gm-pl').forEach((x) => x.classList.toggle('is-turn', x.classList.contains(`p${who}`)));
     if (G.p.mode === 'local') {
-      el.querySelector('.gm-turn').innerHTML = who === 1 ? `<b>蓝方落子</b> · ${UI.esc(Store.s.user.name)}` : '<b>红方落子</b> · 好友';
+      el.querySelector('.gm-turn').innerHTML = who === 1 ? '<b>蓝方落子</b> · 玩家 1' : '<b>红方落子</b> · 玩家 2';
       ring(0);
       clearInterval(G.tick);
       return;
@@ -548,7 +548,7 @@ window.C4 = (() => {
     clearAll();
     // 本地对战不计入游戏时长和任务（我的与设置 4.6、签到与任务 4.12）
     G = null;
-    const who = winner === 1 ? `${UI.esc(Store.s.user.name)}（蓝方）` : '好友（红方）';
+    const who = winner === 1 ? '玩家 1（蓝方）' : '玩家 2（红方）';
     const k = await UI.dialog({
       img: winner ? `${IMG}ui/trophy.png` : `${IMG}brand/mascot.png`,
       title: winner ? `${who}赢了！` : '平局',
@@ -884,7 +884,7 @@ window.C4 = (() => {
           <button class="icon-btn" data-act="help" aria-label="玩法说明">${UI.ic('help', 21)}</button>
         </header>
         <div class="gm-players">
-          ${player('me', 1)}
+          ${player('me', 1, p.mode === 'local')}
           <div class="gm-mid"><span class="gm-clock">15</span><span class="gm-clock-l">秒</span></div>
           ${player(opp, 2)}
         </div>

@@ -33,7 +33,7 @@
       lastExit: 0,
       // 默认昵称 happy、默认头像 avatars/happy.jpg（游客和邮箱注册用）；Google / Facebook 登录换成第三方的昵称和头像
       // 我的与设置：新账号的个性签名为空，我的页显示“写一句个性签名吧”
-      user: { name: 'happy', uid: '82640317', bio: '', lv: 3, exp: 320 },
+      user: { name: 'SuperGamer', uid: '82640317', bio: '', lv: 3, exp: 320 },
       gems: 0, coins: 0, boost: 0, pass: 0,
       mi: 25,
       vip: false, firstPay: {},

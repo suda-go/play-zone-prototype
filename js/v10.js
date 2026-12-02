@@ -8,6 +8,86 @@
 (() => {
   'use strict';
 
+  /* ================= 本地风控（1.0 需求文档 4.17）：演示用，正式产品的规则在 CMS 配置 ================= */
+  // 单独存盘：注销账号、重置演示都不清掉（设备上的记录和后台开关不跟账号走）
+  const RKEY = 'soulgame.v10.dev';
+  const Risk = {
+    s: Object.assign({ scn: 'normal', aid: { d: '', n: 0 }, pauseGift: false, pauseAid: false, banned: false, lock: 0, fails: 0 }, (() => { try { return JSON.parse(localStorage.getItem(RKEY)) || {}; } catch (_) { return {}; } })()),
+    save() { try { localStorage.setItem(RKEY, JSON.stringify(this.s)); } catch (_) { /* 忽略 */ } },
+    SCN: { normal: '正常设备', env: 'R1 环境异常（模拟器/root）', burst: 'R2 同设备 10 分钟内第 3 个账号', two: 'R3 设备已有 2 个账号（受限）', ip: 'R4 同 IP 短时间大量账号（安全验证）', black: 'R7 黑名单设备' },
+    /** 事件编号：字母和数字，长度不固定 */
+    code() { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return 'E' + Array.from({ length: UI.rand(7, 11) }, () => c[UI.rand(0, c.length - 1)]).join(''); },
+    mail: 'xxx@soulgame.com',
+    async reject() {
+      const code = this.code();
+      const k = await UI.dialog({
+        title: '暂时无法进入', x: false,
+        text: `当前环境暂时无法使用，请稍后再试。如有疑问请联系客服，并告诉客服事件编号 <b>${code}</b>。`,
+        buttons: [{ label: '联系客服', key: 'mail', cls: 'btn-ghost' }, { label: '知道了', key: 'ok' }],
+        row: true,
+      });
+      if (k === 'mail') UI.toast(`会打开邮件 app，收件人 ${this.mail}，正文带事件编号 ${code}`, 3200);
+    },
+    async banned() {
+      const code = this.code();
+      const k = await UI.dialog({
+        title: '账号已被封禁', x: false,
+        text: `事件编号 <b>${code}</b>，如有疑问请联系客服`,
+        buttons: [{ label: '联系客服', key: 'mail', cls: 'btn-ghost' }, { label: '知道了', key: 'ok' }],
+        row: true,
+      });
+      if (k === 'mail') UI.toast(`会打开邮件 app，收件人 ${this.mail}，正文带事件编号 ${code}`, 3200);
+    },
+    /** 安全验证（滑块拼图）：返回 true 通过，false 取消，'lock' 失败 3 次被锁 10 分钟 */
+    verify() {
+      return new Promise((resolve) => {
+        const target = UI.rand(35, 85);
+        let done = false;
+        const finish = (v, c) => { if (done) return; done = true; resolve(v); if (c) c.close(); };
+        const c = UI.sheet({
+          title: '安全验证', sub: '拖动滑块，把拼图块放进缺口', cls: 'sheet-verify',
+          html: `<div class="vf"><div class="vf-pic"><i class="vf-gap" style="left:${target}%"></i><i class="vf-piece" style="left:0"></i></div>
+            <input class="vf-range" type="range" min="0" max="100" value="0" aria-label="拖动滑块"><p class="vf-tip">验证通过后继续进入游戏</p></div>`,
+          onOpen: (ctrl) => {
+            const r = ctrl.panel.querySelector('.vf-range');
+            const piece = ctrl.panel.querySelector('.vf-piece');
+            r.addEventListener('input', () => { piece.style.left = r.value + '%'; });
+            r.addEventListener('change', () => {
+              if (Math.abs(+r.value - target) <= 4) { finish(true, ctrl); return; }
+              Risk.s.fails += 1;
+              r.value = 0; piece.style.left = '0';
+              if (Risk.s.fails >= 3) { Risk.s.fails = 0; Risk.s.lock = Date.now() + 10 * 60 * 1000; Risk.save(); finish('lock', ctrl); return; }
+              Risk.save();
+              UI.toast(`没对准，再试一次（还剩 ${3 - Risk.s.fails} 次）`);
+            });
+          },
+          onClose: () => finish(false), // 点 × 取消：不算失败
+        });
+      });
+    },
+    /** 创建新游客账号前的检查。返回 'ok' | 'restricted' | 'stop' */
+    async gate() {
+      const sc = this.s.scn;
+      if (this.s.banned) { await this.banned(); return 'stop'; }
+      if (sc === 'ip' && this.s.lock > Date.now()) { UI.toast('操作太频繁，请 10 分钟后再试', 2800); return 'stop'; }
+      if (sc === 'env' || sc === 'burst' || sc === 'black') { await this.reject(); return 'stop'; }
+      if (sc === 'ip') {
+        const r = await this.verify();
+        if (r === 'lock') { UI.toast('操作太频繁，请 10 分钟后再试', 2800); return 'stop'; }
+        if (!r) return 'stop';
+      }
+      return sc === 'two' ? 'restricted' : 'ok';
+    },
+  };
+  /** 演示：选一个风控场景（登录页和设置里都能点） */
+  Risk.pickScn = function (done) {
+    const c = UI.sheet({
+      title: '风控场景（演示）', sub: '决定下次创建新账号时遇到什么情况',
+      html: `<div class="cells">${Object.entries(Risk.SCN).map(([k, t]) => `<button class="cell" data-act="__pick" data-k="${k}"><span class="cell-main">${t}</span>${Risk.s.scn === k ? UI.ic('check', 18, 'cell-arrow') : ''}</button>`).join('')}</div>`,
+      acts: { __pick: (el) => { Risk.s.scn = el.dataset.k; Risk.s.fails = 0; Risk.s.lock = 0; Risk.save(); c.close(); UI.toast(`已选：${Risk.SCN[Risk.s.scn]}`); const b = document.querySelector('.lg-scn'); if (b) b.textContent = `演示 · 风控场景：${Risk.SCN[Risk.s.scn]}`; if (typeof done === 'function') done(); } },
+    });
+  };
+  window.Risk = Risk;
   /* ================= 免费补助（1.0 新增，见需求文档 4.5） ================= */
   // 示例数值：余额低于最低场次底注时才能领；每个自然日最多 2 次，每次 300 金币；正式产品在后台配置
   const AID_MAX = 2;
@@ -18,15 +98,18 @@
     const a = Store.s.aid;
     return a && a.d === dayKey() ? a.n : 0;
   }
-  const aidLeft = () => Math.max(0, AID_MAX - aidUsed());
+  const devUsed = () => (Risk.s.aid && Risk.s.aid.d === dayKey() ? Risk.s.aid.n : 0);
+  // 每个账号每天 2 次，同一台设备上所有账号合计每天 2 次，两个都要满足
+  const aidLeft = () => Math.max(0, Math.min(AID_MAX - aidUsed(), AID_MAX - devUsed()));
   /** 领一次：成功返回金币数，今天已经用完返回 0 */
   function useAid() {
-    if (!aidLeft()) return 0;
+    if (Risk.s.pauseAid || !aidLeft()) return 0;
     Store.s.aid = { d: dayKey(), n: aidUsed() + 1 };
+    Risk.s.aid = { d: dayKey(), n: devUsed() + 1 };
+    Risk.save();
     Store.save();
     return AID_COINS;
   }
-
   /* ================= 金币不足弹窗 ================= */
   let showing = false;
   async function lack({ need, stake }) {
@@ -38,7 +121,9 @@
     const left = aidLeft();
     const IMG = D.IMG;
     const ops = [];
-    if (poor && left > 0) {
+    if (poor && Risk.s.pauseAid) {
+      ops.push(`<div class="lack-op is-off"><span class="lack-vip-ic is-off">${UI.ic('gift', 20)}</span><span><b>免费补助</b><small>暂时不可领取，请稍后再试</small></span></div>`);
+    } else if (poor && left > 0) {
       ops.push(`<button class="lack-op is-vip" data-act="__btn" data-key="aid"><span class="lack-vip-ic">${UI.ic('gift', 20)}</span><span><b>领取免费补助 · +${AID_COINS}金币</b><small>今日还剩${left}次</small></span>${UI.ic('right', 18)}</button>`);
     } else if (poor) {
       ops.push(`<div class="lack-op is-off"><span class="lack-vip-ic is-off">${UI.ic('gift', 20)}</span><span><b>今天的免费补助已用完</b><small>明天再来，或者先玩本地对战</small></span></div>`);
@@ -67,7 +152,7 @@
     }
   }
 
-  window.Shop = { lack, aidUsed, aidLeft, useAid, AID_MAX, AID_COINS, openItem() {}, pay() {} };
+  window.Shop = { lack, devUsed, aidUsed, aidLeft, useAid, AID_MAX, AID_COINS, openItem() {}, pay() {} };
   window.Vip = { open() {} };
   window.Tasks = { streakToast() {} };
   window.Rooms = { checkCoins: () => true };
@@ -87,7 +172,7 @@
     privacy: {
       title: '隐私政策',
       body: [
-        ['我们收集什么', '设备标识（用来创建和恢复游客账号）、对局记录和金币记录（用来结算和客服核对）、必要的运行日志（用来排查崩溃和断线）。1.0 不收集你的通讯录、位置、麦克风和摄像头数据。'],
+        ['我们收集什么', '设备标识和设备环境信息（用来创建游客账号、识别作弊和批量注册，只在设备上判断，不传给第三方，随账号注销删除）、对局记录和金币记录（用来结算和客服核对）、必要的运行日志（用来排查崩溃和断线）。1.0 不收集你的通讯录、位置、麦克风和摄像头数据。'],
         ['用来做什么', '提供对局、匹配和金币结算，处理举报，保障账号和金币安全，改进产品。'],
         ['保存多久', '账号存续期间保存。你注销账号后，账号和对局记录会被删除；备份数据按备份周期滚动删除，最长 30 天；日志去标识化后保留。'],
         ['你的权利', '你可以在“设置 → 注销账号”里删除自己的账号和数据；也可以通过客服邮箱查询、更正或删除个人数据。'],

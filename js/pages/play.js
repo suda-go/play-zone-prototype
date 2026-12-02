@@ -130,6 +130,13 @@
   }
   async function gift() {
     await UI.sleep(200);
+    // 受限账号（同设备已有 2 个账号）和后台暂停礼包：不发礼包，照样能玩
+    if (Store.s.restricted || Risk.s.pauseGift) {
+      Store.s.welcome = true;
+      Store.save();
+      await UI.coach(pageEl().querySelector('.hm-tile.is-quick'), '点这里马上开一局。金币不够时可以领免费补助，或者玩本地对战。', { key: 'play' });
+      return;
+    }
     const from = await UI.reward({
       title: '欢迎来到 Soulgame！',
       sub: '先下一局，再交个朋友。见面礼请收好！',

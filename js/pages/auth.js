@@ -26,7 +26,7 @@
   const STELLA = `${IMG}avatars/stella.jpg`;
   // 默认头像和昵称：游客、邮箱注册的新账号用（Google / Facebook 用第三方的）
   const DEFAULT_AV = `${IMG}avatars/happy.jpg`;
-  const DEFAULT_NAME = 'happy';
+  const DEFAULT_NAME = 'SuperGamer';
   const DEMO = { email: 'demo@soulgame.com', pwd: 'soul2026', name: '星星' }; // 预置的演示邮箱账号
   const CODE_TTL = 10 * 60 * 1000; // 验证码 10 分钟有效
   const RESEND = 60;               // 重新获取验证码的间隔（秒）
@@ -391,6 +391,7 @@
         <div class="lg-panel">
           <button class="btn btn-orange btn-lg btn-block lg-start" data-act="guest">${UI.ic('play', 20)}开始游戏</button>
           <p class="lg-terms">点击即表示你同意<button data-act="terms">《用户协议》</button>和<button data-act="privacy">《隐私政策》</button></p>
+          <button class="lg-scn" data-act="scn">演示 · 风控场景：${Risk.SCN[Risk.s.scn]}</button>
         </div>`;
     },
     // 登录页是启动页：返回键退出 app
@@ -398,6 +399,7 @@
     act: {
       // 首发 1.0 只有一种进入方式：游客。创建或恢复本机的游客账号
       guest: () => startGuest(),
+      scn: () => Risk.pickScn(),
       terms: () => Legal.open('terms'),
       privacy: () => Legal.open('privacy'),
     },
@@ -409,7 +411,16 @@
     const b = document.querySelector('.page[data-page="login"] .lg-start');
     if (b) { b.disabled = true; b.innerHTML = '<i class="gg-spin"></i>请稍候…'; }
     await UI.sleep(500);
+    // 创建新账号前先过本地风控；本机已有游客账号时是恢复，不再检查（封禁除外）
+    let res = 'ok';
+    if (Risk.s.banned || !Store.s.owner) res = await Risk.gate();
     entering = false;
+    if (res === 'stop') {
+      const b2 = document.querySelector('.page[data-page="login"] .lg-start');
+      if (b2) { b2.disabled = false; b2.innerHTML = `${UI.ic('play', 20)}开始游戏`; }
+      return;
+    }
+    if (res === 'restricted') Store.s.restricted = true;
     enter(idGuest());
   }
 
@@ -583,6 +594,7 @@
   ];
   const delNotes = () => [
     '剩余的金币作废，不退款',
+    '设备记录和风控标记一并删除，不保留',
     '注销后再打开 app 会得到一个全新的游客账号，原来的数据不会恢复',
   ];
   let delAgree = false;

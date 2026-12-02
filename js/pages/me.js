@@ -355,7 +355,11 @@
           <div class="set-hd">演示调试（只有原型有，正式包没有）</div>
           <div class="cells">
             <button class="cell" data-act="coins"><span class="cell-ic">${UI.cur('coins', 20)}</span><span class="cell-main">金币清零<small>用于演示“金币不足”和免费补助</small></span>${UI.ic('right', 18, 'cell-arrow')}</button>
-            <button class="cell" data-act="aidReset"><span class="cell-ic">${UI.ic('gift', 20)}</span><span class="cell-main">重置今天的免费补助次数<small>今天已领 ${Shop.aidUsed()} / ${Shop.AID_MAX} 次</small></span>${UI.ic('right', 18, 'cell-arrow')}</button>
+            <button class="cell" data-act="aidReset"><span class="cell-ic">${UI.ic('gift', 20)}</span><span class="cell-main">重置今天的免费补助次数<small>本账号已领 ${Shop.aidUsed()} / ${Shop.AID_MAX} 次，本设备合计 ${Shop.devUsed()} / ${Shop.AID_MAX} 次</small></span>${UI.ic('right', 18, 'cell-arrow')}</button>
+            <div class="cell"><span class="cell-ic">${UI.ic('gift', 20)}</span><span class="cell-main">暂停新手礼包<small>CMS 一键开关，现在：${Risk.s.pauseGift ? '已暂停（新账号不发礼包）' : '正常发放'}</small></span>${UI.toggle(!!Risk.s.pauseGift, 'pauseGift')}</div>
+            <div class="cell"><span class="cell-ic">${UI.ic('gift', 20)}</span><span class="cell-main">暂停免费补助<small>CMS 一键开关，现在：${Risk.s.pauseAid ? '已暂停（显示灰色提示）' : '正常发放'}</small></span>${UI.toggle(!!Risk.s.pauseAid, 'pauseAid')}</div>
+            <button class="cell" data-act="scn"><span class="cell-ic">${UI.ic('info', 20)}</span><span class="cell-main">风控场景<small>下次“开始游戏”创建新账号时生效：${Risk.SCN[Risk.s.scn]}</small></span>${UI.ic('right', 18, 'cell-arrow')}</button>
+            <button class="cell" data-act="ban"><span class="cell-ic">${UI.ic('info', 20)}</span><span class="cell-main">${Risk.s.banned ? '解除封号' : '模拟被封号'}<small>${Risk.s.banned ? '现在设备上的账号是封禁状态' : '弹出封禁提示，并回到登录页'}</small></span>${UI.ic('right', 18, 'cell-arrow')}</button>
             <button class="cell set-reset" data-act="reset"><span class="cell-ic">${UI.ic('refresh', 20)}</span><span class="cell-main">重置演示<small>恢复成全新玩家，从登录页重新开始</small></span>${UI.ic('right', 18, 'cell-arrow')}</button>
           </div>
           <p class="set-foot">Soulgame 首发 1.0 · 可点击原型<br>所有数据仅保存在当前浏览器中。</p>
@@ -388,13 +392,24 @@
       },
       terms: () => Legal.open('terms'),
       privacy: () => Legal.open('privacy'),
-      contact: () => UI.toast('会打开邮件 app，收件人是客服邮箱，正文带展示 ID、app 版本和系统版本', 3200),
+      contact: () => UI.toast('会打开邮件 app，收件人 xxx@soulgame.com，正文带展示 ID、app 版本和系统版本', 3200),
+      pauseGift: () => { Risk.s.pauseGift = !Risk.s.pauseGift; Risk.save(); App.refresh('settings'); UI.toast(Risk.s.pauseGift ? '新手礼包已暂停，新账号不发' : '新手礼包恢复发放'); },
+      pauseAid: () => { Risk.s.pauseAid = !Risk.s.pauseAid; Risk.save(); App.refresh('settings'); UI.toast(Risk.s.pauseAid ? '免费补助已暂停' : '免费补助恢复发放'); },
+      scn: () => Risk.pickScn(() => App.refresh('settings')),
+      ban: async () => {
+        if (Risk.s.banned) { Risk.s.banned = false; Risk.save(); App.refresh('settings'); UI.toast('已解除封号'); return; }
+        Risk.s.banned = true; Risk.save();
+        await Risk.banned();
+        Store.reset();
+      },
       coins: () => {
         if (Store.s.coins) Store.add('coins', -Store.s.coins, '演示：金币清零');
         UI.toast('金币已清零');
       },
       aidReset: () => {
         Store.s.aid = { d: '', n: 0 };
+        Risk.s.aid = { d: '', n: 0 };
+        Risk.save();
         Store.save();
         App.refresh('settings');
         UI.toast('今天的免费补助次数已重置');
